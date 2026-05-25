@@ -1,63 +1,65 @@
 <?php
 /**
- * Notice class.
+ * Frontend notice class.
  *
  * @package LiteShippingCounterNotice
- * @since   1.0.0
+ * @since   1.0.3
  */
+
+declare(strict_types=1);
+
+namespace Bubuku\LiteShippingCounterNotice\Frontend;
+
+use Bubuku\LiteShippingCounterNotice\Settings;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Class LSCN_Notice
+ * Class Notice
  *
- * Handles frontend notice rendering.
+ * Handles frontend notice rendering for shortcode cart/checkout pages.
  *
- * @since 1.0.0
+ * @since 1.0.3
  */
-final class LSCN_Notice {
+final class Notice {
 
 	/**
 	 * Cached remaining amount per request.
 	 *
-	 * @var float|null|false Null = not calculated, false = no free shipping available.
+	 * @var float|false|null Null = not calculated, false = no free shipping available.
 	 */
-	private static $remaining_cache = null;
+	private static float|false|null $remaining_cache = null;
 
 	/**
 	 * Initialize frontend hooks.
 	 *
 	 * Handles shortcode checkout only. Blocks checkout is handled
-	 * by LSCN_Blocks_Integration via WooCommerce Blocks API.
+	 * by BlocksIntegration via WooCommerce Blocks API.
 	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 */
 	public static function init_frontend(): void {
 		add_action( 'wp', array( __CLASS__, 'maybe_hook' ), 20 );
-
-		// Modify checkout payment fragment to include notice (shortcode checkout).
 		add_filter( 'woocommerce_update_order_review_fragments', array( __CLASS__, 'inject_notice_in_payment_fragment' ) );
 	}
 
 	/**
 	 * Conditionally add render hooks based on current page.
 	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 */
 	public static function maybe_hook(): void {
 		if ( ! function_exists( 'is_cart' ) || ! function_exists( 'is_checkout' ) ) {
 			return;
 		}
 
-		$settings = LSCN_Settings::get_all();
+		$settings = Settings::get_all();
 
-		// Cart page hook.
 		if ( ! empty( $settings['show_cart'] ) && is_cart() ) {
 			add_action( 'woocommerce_proceed_to_checkout', array( __CLASS__, 'render' ), 10 );
 		}
 
-		// Checkout page hook (not on order received page).
 		// Hook inside .woocommerce-checkout-payment which is updated via AJAX fragment.
 		if ( ! empty( $settings['show_checkout'] ) && is_checkout() && ! is_wc_endpoint_url( 'order-received' ) ) {
 			add_action( 'woocommerce_review_order_before_submit', array( __CLASS__, 'render' ), 10 );
@@ -65,43 +67,43 @@ final class LSCN_Notice {
 	}
 
 	/**
-	 * Inject notice into the payment fragment for AJAX updates.
+	 * Inject notice into the payment fragment for AJAX updates (shortcode checkout).
 	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 *
 	 * @param array $fragments Existing fragments.
 	 * @return array Modified fragments.
 	 */
 	public static function inject_notice_in_payment_fragment( array $fragments ): array {
-		$settings = LSCN_Settings::get_all();
+		$settings = Settings::get_all();
 
-		// Only modify if checkout notice is enabled.
 		if ( empty( $settings['show_checkout'] ) || empty( $settings['enabled'] ) ) {
 			return $fragments;
 		}
 
-		// Check if payment fragment exists.
 		if ( ! isset( $fragments['.woocommerce-checkout-payment'] ) ) {
 			return $fragments;
 		}
 
-		// Generate notice HTML.
 		ob_start();
 		self::render();
 		$notice_html = ob_get_clean();
 
-		// If no notice to show, return unchanged.
 		if ( empty( $notice_html ) ) {
 			return $fragments;
 		}
 
-		// Inject notice before the place order button.
-		$payment_html = $fragments['.woocommerce-checkout-payment'];
-		$fragments['.woocommerce-checkout-payment'] = str_replace(
+		$updated_fragment = str_replace(
 			'<button type="submit" class="button alt"',
 			$notice_html . '<button type="submit" class="button alt"',
-			$payment_html
+			$fragments['.woocommerce-checkout-payment']
 		);
+
+		if ( $updated_fragment === $fragments['.woocommerce-checkout-payment'] ) {
+			return $fragments;
+		}
+
+		$fragments['.woocommerce-checkout-payment'] = $updated_fragment;
 
 		return $fragments;
 	}
@@ -109,14 +111,14 @@ final class LSCN_Notice {
 	/**
 	 * Render the notice if conditions are met.
 	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 */
 	public static function render(): void {
 		if ( ! class_exists( 'WooCommerce' ) || ! function_exists( 'WC' ) || ! WC()->cart ) {
 			return;
 		}
 
-		$settings = LSCN_Settings::get_all();
+		$settings = Settings::get_all();
 
 		if ( empty( $settings['enabled'] ) ) {
 			return;
@@ -124,7 +126,6 @@ final class LSCN_Notice {
 
 		$remaining = self::get_remaining_amount();
 
-		// Don't render if free shipping is available or cannot be determined.
 		if ( null === $remaining || $remaining <= 0 ) {
 			return;
 		}
@@ -136,11 +137,15 @@ final class LSCN_Notice {
 			$text = 'Add %%amount%% more to get free shipping.';
 		}
 
-		// Replace placeholder and escape text (allow only <b>).
 		$message = str_replace( '%%amount%%', '<b>' . $amount_html . '</b>', esc_html( $text ) );
 		$message = wp_kses( $message, array( 'b' => array() ) );
 
-		// Build inline styles if styling is enabled.
+		// --- DESIGN ZONE ---
+		// Este bloque define el estilo visual del notice clásico (shortcode).
+		// Cualquier cambio de diseño (colores, padding, border-radius, SVG arrow)
+		// debe replicarse también en los dos componentes de bloques Gutenberg:
+		//   - assets/src/js/public/blocks-frontend/index.js  (checkout block)
+		//   - assets/src/js/public/cart-blocks/index.js      (cart block)
 		$style_attr = '';
 		if ( empty( $settings['disable_styling'] ) ) {
 			$styles = array();
@@ -155,11 +160,12 @@ final class LSCN_Notice {
 				$styles[] = 'color:' . $tc;
 			}
 
-			$styles[] = 'padding:12px 16px';
+			$styles[] = 'padding:10px 18px';
 			$styles[] = 'margin:0 0 20px 0';
 
-			if ( ! empty( $settings['rounded'] ) ) {
-				$styles[] = 'border-radius:8px';
+			$border_radius = isset( $settings['border_radius'] ) ? (int) $settings['border_radius'] : 0;
+			if ( $border_radius > 0 ) {
+				$styles[] = 'border-radius:' . $border_radius . 'px';
 			}
 
 			if ( ! empty( $styles ) ) {
@@ -167,23 +173,43 @@ final class LSCN_Notice {
 			}
 		}
 
+		$arrow_svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" aria-hidden="true" style="width:1.5rem;height:1.5rem;margin-right:6px;vertical-align:middle;flex-shrink:0"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3"/></svg>';
+
+		$allowed_svg = array(
+			'svg'  => array(
+				'viewbox'         => true,
+				'fill'            => true,
+				'stroke'          => true,
+				'stroke-linecap'  => true,
+				'stroke-linejoin' => true,
+				'stroke-width'    => true,
+				'aria-hidden'     => true,
+				'style'           => true,
+			),
+			'path' => array(
+				'stroke' => true,
+				'd'      => true,
+				'fill'   => true,
+			),
+		);
+
 		printf(
-			'<div class="lscn-notice" data-remaining="%s"%s>%s</div>',
+			'<div class="lscn-notice" data-remaining="%s"%s>%s%s</div>',
 			esc_attr( number_format( $remaining, 2, '.', '' ) ),
 			$style_attr ? sprintf( ' style="%s"', esc_attr( $style_attr ) ) : '',
-			wp_kses_post( $message )
+			wp_kses( $arrow_svg, $allowed_svg ),
+			wp_kses( $message, array( 'b' => array() ) )
 		);
 	}
 
 	/**
 	 * Calculate remaining amount to reach free shipping threshold.
 	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 *
-	 * @return float|null Remaining amount, 0 if free shipping available, null if cannot determine.
+	 * @return float|null Remaining amount, 0 if threshold met, null if cannot determine.
 	 */
 	private static function get_remaining_amount(): ?float {
-		// Return cached value if already calculated.
 		if ( null !== self::$remaining_cache ) {
 			return false === self::$remaining_cache ? null : self::$remaining_cache;
 		}
@@ -200,36 +226,34 @@ final class LSCN_Notice {
 			return null;
 		}
 
-		// Get cart subtotal for threshold calculation.
-		// Use subtotal excluding tax for consistency with WooCommerce free shipping.
-		$cart_total = self::get_cart_subtotal_for_threshold();
-
-		$remaining = $threshold - $cart_total;
-		$remaining = max( 0.0, $remaining );
-
+		$cart_total            = self::get_cart_subtotal_for_threshold();
+		$remaining             = max( 0.0, $threshold - $cart_total );
 		self::$remaining_cache = $remaining;
 
 		return $remaining;
 	}
 
 	/**
-	 * Get the free shipping threshold from shipping methods.
+	 * Get free shipping threshold from the current shipping packages.
 	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 *
-	 * @return float|null Threshold amount or null if not found.
+	 * @return float|null Threshold or null if not found.
 	 */
 	private static function get_free_shipping_threshold(): ?float {
+		if ( ! WC()->cart || ! WC()->shipping() ) {
+			return null;
+		}
+
 		$packages = WC()->shipping()->get_packages();
 
-		if ( empty( $packages ) ) {
-			// Force calculate shipping if packages are empty.
+		if ( empty( $packages ) && method_exists( WC()->cart, 'calculate_shipping' ) ) {
 			WC()->cart->calculate_shipping();
 			$packages = WC()->shipping()->get_packages();
 		}
 
 		foreach ( $packages as $package ) {
-			$shipping_zone = WC_Shipping_Zones::get_zone_matching_package( $package );
+			$shipping_zone = \WC_Shipping_Zones::get_zone_matching_package( $package );
 			$methods       = $shipping_zone->get_shipping_methods( true );
 
 			foreach ( $methods as $method ) {
@@ -237,7 +261,6 @@ final class LSCN_Notice {
 					continue;
 				}
 
-				// Check if method requires minimum amount.
 				$requires = $method->get_option( 'requires' );
 
 				if ( ! in_array( $requires, array( 'min_amount', 'either', 'both' ), true ) ) {
@@ -256,18 +279,14 @@ final class LSCN_Notice {
 	}
 
 	/**
-	 * Get cart subtotal for threshold calculation.
+	 * Get cart subtotal adjusted for tax and discounts (matches WC free shipping logic).
 	 *
-	 * Matches WooCommerce free shipping calculation logic.
-	 *
-	 * @since 1.0.0
+	 * @since 1.0.3
 	 *
 	 * @return float Cart subtotal.
 	 */
 	private static function get_cart_subtotal_for_threshold(): float {
-		$cart = WC()->cart;
-
-		// Check if prices include tax.
+		$cart    = WC()->cart;
 		$inc_tax = 'incl' === get_option( 'woocommerce_tax_display_cart' );
 
 		if ( $inc_tax ) {
@@ -276,7 +295,6 @@ final class LSCN_Notice {
 			$subtotal = $cart->get_subtotal();
 		}
 
-		// Apply discount if coupons are applied.
 		$subtotal -= $cart->get_discount_total();
 
 		if ( $inc_tax ) {

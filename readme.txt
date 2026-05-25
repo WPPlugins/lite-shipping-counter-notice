@@ -1,11 +1,11 @@
 === Lite Shipping Counter & Notice ===
 Contributors: lruizcode, bubuku
-Donate link: https://www.bubuku.com/
+Author URI: https://www.bubuku.com/
 Tags: woocommerce, free shipping, cart, checkout, notification bar
 Requires at least: 6.0
-Tested up to: 6.9
-Requires PHP: 7.4
-Stable tag: 1.0.2
+Tested up to: 7.0
+Requires PHP: 8.0
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ Lite Shipping Counter & Notice displays a simple message in Cart and/or Checkout
 * Optional built-in styling or disable for custom CSS
 * Background & text color customization
 * Rounded corners option
-* Ultra lightweight - no external assets on frontend
+* Ultra lightweight on classic Cart/Checkout pages
 * Modern React-based settings page
 * HPOS compatible
 * Multilingual Compatibility: WPML, Polylang, TranslatePress, qTranslate-X, Weglot, WordPress locale (fallback)
@@ -39,7 +39,7 @@ Lite Shipping Counter & Notice displays a simple message in Cart and/or Checkout
 
 = Does it add scripts or styles to the frontend? =
 
-No external assets are loaded on the frontend. If styling is enabled, minimal inline styles are printed. If you disable built-in styling, only the CSS class `lscn-notice` is output for custom styling.
+On classic Cart/Checkout pages, no extra frontend stylesheet is loaded; the notice uses minimal inline styles when built-in styling is enabled. On WooCommerce Cart/Checkout Blocks, a small block integration script is loaded only on the relevant block page. If you disable built-in styling, the notice keeps the `lscn-notice` CSS class for custom styling.
 
 = What placeholder can I use in the message? =
 
@@ -59,14 +59,31 @@ The notice only appears when:
 2. Notice example on Cart page.
 3. Notice example on Checkout page.
 
-== Development ==
-This plugin uses a build process to generate the JavaScript and CSS files
-distributed in `assets/build/`.
+== SUPPORT ==
 
-The original, human-readable source files are available in the
-`assets/src/` directory included in this plugin.
+**Need help or have a suggestion?**
+Please use the [official WordPress.org Support Forum](https://wordpress.org/support/plugin/lite-shipping-counter-notice/) for any issues related to the plugin.
+
+**Official Website**
+For additional information or to get in touch with the development team, please visit our [official website](https://www.bubuku.com/).
+
+**Like the plugin?**
+Please [leave a 5-star review](https://wordpress.org/support/plugin/lite-shipping-counter-notice/reviews/?filter=5) and help others discover Bubuku Media Library.
+
+== ABOUT BUBUKU_CODE ==
+
+We develop custom solutions for WordPress focused on performance, accessibility, and maintainable code. Our work includes plugins, themes, and integrations designed to improve the daily workflow of marketing and content teams.
 
 == Changelog ==
+
+= 1.0.3 =
+* Requires PHP 8.0 or higher (raised from 7.4).
+* Improved settings page UX and visual design: location pill selector, color pickers, border radius picker, and consistent card layout.
+* Added live preview of the notice in the settings page — reflects current text, colors, and border radius in real time.
+* Fixed free shipping notice not showing in WooCommerce Blocks (Cart and Checkout).
+* Fixed multilingual settings mismatch between admin and frontend when using a single language.
+* Added WPML filter fallbacks for language detection in REST API context.
+* Settings storage migrated automatically to per-language option keys on first admin load.
 
 = 1.0.2 =
 * Added assets/build/ folder.

@@ -6,6 +6,8 @@
  * @since   1.0.0
  */
 
+declare(strict_types=1);
+
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
 
@@ -41,10 +43,10 @@ function lscn_is_valid_hex_color( string $value ): bool {
  * @since 1.0.0
  *
  * @param string $value   The color value to sanitize.
- * @param string $default Default color if invalid.
+ * @param string $fallback Default color if invalid.
  * @return string Sanitized hex color.
  */
-function lscn_sanitize_hex_color( string $value, string $default = '#FFFFFF' ): string {
+function lscn_sanitize_hex_color( string $value, string $fallback = '#FFFFFF' ): string {
 	$value = trim( $value );
 
 	// Add # if missing.
@@ -52,7 +54,7 @@ function lscn_sanitize_hex_color( string $value, string $default = '#FFFFFF' ): 
 		$value = '#' . $value;
 	}
 
-	return lscn_is_valid_hex_color( $value ) ? $value : $default;
+	return lscn_is_valid_hex_color( $value ) ? $value : $fallback;
 }
 
 /**
@@ -67,36 +69,46 @@ function lscn_sanitize_hex_color( string $value, string $default = '#FFFFFF' ): 
 function lscn_get_current_language(): string {
 	// Try WPML.
 	if ( defined( 'ICL_LANGUAGE_CODE' ) ) {
-		return ICL_LANGUAGE_CODE;
+		return sanitize_key( (string) ICL_LANGUAGE_CODE );
+	}
+
+	// Try WPML filter (works in more contexts, including some REST requests).
+	$wpml_lang = apply_filters( 'wpml_current_language', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- External WPML hook name.
+	if ( is_string( $wpml_lang ) && '' !== $wpml_lang && 'all' !== $wpml_lang ) {
+		return sanitize_key( $wpml_lang );
 	}
 
 	// Try Polylang.
 	if ( function_exists( 'pll_current_language' ) ) {
 		$lang = pll_current_language();
-		return $lang ? $lang : 'en';
+		return $lang ? sanitize_key( (string) $lang ) : 'en';
 	}
 
 	// Try TranslatePress.
 	if ( class_exists( 'TRP_Translate_Press' ) ) {
-		global $TRP_LANGUAGE;
-		if ( ! empty( $TRP_LANGUAGE ) ) {
-			return substr( $TRP_LANGUAGE, 0, 2 );
+		global $TRP_LANGUAGE; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+		$trp_language = is_string( $TRP_LANGUAGE ) ? $TRP_LANGUAGE : ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+		if ( '' !== $trp_language ) {
+			return sanitize_key( substr( $trp_language, 0, 2 ) );
 		}
 	}
 
 	// Try qTranslate-X / qTranslate-XT.
 	if ( function_exists( 'qtranxf_getLanguage' ) ) {
-		return qtranxf_getLanguage();
+		return sanitize_key( (string) qtranxf_getLanguage() );
 	}
 
 	// Try Weglot.
 	if ( function_exists( 'weglot_get_current_language' ) ) {
-		return weglot_get_current_language();
+		return sanitize_key( (string) weglot_get_current_language() );
 	}
 
-	// Fallback: WordPress locale to language code.
-	$locale = get_locale();
-	return substr( $locale, 0, 2 );
+	// Fallback: WordPress site locale to avoid admin user-locale mismatch.
+	$locale = function_exists( 'get_site_locale' ) ? get_site_locale() : get_locale();
+	if ( empty( $locale ) ) {
+		$locale = 'en_US';
+	}
+	return sanitize_key( substr( (string) $locale, 0, 2 ) );
 }
 
 /**
@@ -137,7 +149,7 @@ function lscn_get_available_languages(): array {
 			if ( isset( $trp_settings['publish-languages'] ) && is_array( $trp_settings['publish-languages'] ) ) {
 				$result = array();
 				foreach ( $trp_settings['publish-languages'] as $locale ) {
-					$code           = substr( $locale, 0, 2 );
+					$code            = substr( $locale, 0, 2 );
 					$result[ $code ] = $locale;
 				}
 				return $result;
@@ -146,9 +158,12 @@ function lscn_get_available_languages(): array {
 	}
 
 	// Fallback: default site language.
-	$locale = get_locale();
-	$code   = substr( $locale, 0, 2 );
-	$name   = get_bloginfo( 'language' );
+	$locale = function_exists( 'get_site_locale' ) ? get_site_locale() : get_locale();
+	if ( empty( $locale ) ) {
+		$locale = 'en_US';
+	}
+	$code = substr( $locale, 0, 2 );
+	$name = get_bloginfo( 'language' );
 
 	return array( $code => $name ? $name : $locale );
 }
@@ -163,15 +178,21 @@ function lscn_get_available_languages(): array {
  * @return string Default language code.
  */
 function lscn_get_default_language(): string {
+	// Try WPML filter.
+	$wpml_default = apply_filters( 'wpml_default_language', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- External WPML hook name.
+	if ( is_string( $wpml_default ) && '' !== $wpml_default && 'all' !== $wpml_default ) {
+		return sanitize_key( $wpml_default );
+	}
+
 	// Try WPML.
 	if ( function_exists( 'icl_get_default_language' ) ) {
-		return icl_get_default_language();
+		return sanitize_key( (string) icl_get_default_language() );
 	}
 
 	// Try Polylang.
 	if ( function_exists( 'pll_default_language' ) ) {
 		$default = pll_default_language();
-		return $default ? $default : 'en';
+		return $default ? sanitize_key( (string) $default ) : 'en';
 	}
 
 	// Try TranslatePress.
@@ -181,12 +202,15 @@ function lscn_get_default_language(): string {
 		if ( $settings ) {
 			$trp_settings = $settings->get_settings();
 			if ( isset( $trp_settings['default-language'] ) ) {
-				return substr( $trp_settings['default-language'], 0, 2 );
+				return sanitize_key( substr( (string) $trp_settings['default-language'], 0, 2 ) );
 			}
 		}
 	}
 
-	// Fallback: WordPress locale.
-	$locale = get_locale();
-	return substr( $locale, 0, 2 );
+	// Fallback: WordPress site locale to avoid admin user-locale mismatch.
+	$locale = function_exists( 'get_site_locale' ) ? get_site_locale() : get_locale();
+	if ( empty( $locale ) ) {
+		$locale = 'en_US';
+	}
+	return sanitize_key( substr( (string) $locale, 0, 2 ) );
 }
