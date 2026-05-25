@@ -5,7 +5,7 @@ Tags: woocommerce, free shipping, cart, checkout, notification bar
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,11 @@ Please [leave a 5-star review](https://wordpress.org/support/plugin/lite-shippin
 We develop custom solutions for WordPress focused on performance, accessibility, and maintainable code. Our work includes plugins, themes, and integrations designed to improve the daily workflow of marketing and content teams.
 
 == Changelog ==
+
+= 1.0.4 =
+* Improved build and release packaging process for production-ready distributions.
+* Source maps are excluded from production ZIP files (assets/build/*.map).
+* Minor hardening and WordPress.org compliance fixes for plugin checks.
 
 = 1.0.3 =
 * Requires PHP 8.0 or higher (raised from 7.4).
