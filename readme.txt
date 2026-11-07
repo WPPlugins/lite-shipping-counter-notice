@@ -2,10 +2,10 @@
 Contributors: lruizcode, bubuku
 Author URI: https://www.bubuku.com/
 Tags: woocommerce, free shipping, cart, checkout, notification bar
-Requires at least: 6.0
-Tested up to: 7.0
+Requires at least: 6.6
+Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,16 @@ Please [leave a 5-star review](https://wordpress.org/support/plugin/lite-shippin
 We develop custom solutions for WordPress focused on performance, accessibility, and maintainable code. Our work includes plugins, themes, and integrations designed to improve the daily workflow of marketing and content teams.
 
 == Changelog ==
+
+= 1.0.6 =
+* Fix: the plugin no longer forces a WooCommerce shipping calculation to read the free shipping threshold. It now resolves the shipping zone from the customer address without touching WooCommerce shipping rates or session cache.
+* Fix: the notice icon is shown to the left of the text on themes where it appeared above it.
+* Fix: the amount markup is preserved in the classic notice, and the notice no longer disappears after checkout updates on block themes.
+* Fix: stale remaining amount in Cart/Checkout blocks after changing the shipping address; multilingual (Polylang) sites show the notice reliably.
+* Fix: partial settings updates through the REST API no longer reset the other options.
+* Performance: block scripts only load on pages that use the Cart/Checkout block, and not at all when the notice is disabled; removed an extra Store API request on every cart change; settings are autoloaded.
+* Security: stricter REST validation, safer auto-deactivation, multisite-aware uninstall.
+* UX/Accessibility: refreshed settings screen (higher text and button contrast, clearer success/error messages), a redesigned color picker.
 
 = 1.0.5 =
 * Hotfix: include compiled frontend assets (assets/build/) that were missing from the 1.0.4 release package.

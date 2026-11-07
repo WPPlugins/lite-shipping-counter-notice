@@ -3,8 +3,8 @@
  * Plugin Name:       Lite Shipping Counter & Notice
  * Plugin URI:        https://wordpress.org/plugins/lite-shipping-counter-notice/
  * Description:       Lightweight notice for WooCommerce that shows how much is left to unlock free shipping.
- * Version:           1.0.5
- * Requires at least: 6.0
+ * Version:           1.0.6
+ * Requires at least: 6.6
  * Requires PHP:      8.0
  * Requires Plugins:  woocommerce
  * Author:            Bubuku
@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Plugin constants.
  */
-define( 'LSCN_VERSION', '1.0.5' );
+define( 'LSCN_VERSION', '1.0.6' );
 define( 'LSCN_FILE', __FILE__ );
 define( 'LSCN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LSCN_URL', plugin_dir_url( __FILE__ ) );
@@ -165,7 +165,13 @@ function lscn_runtime_check(): void {
 		return;
 	}
 
-	if ( current_user_can( 'activate_plugins' ) ) {
+	// Never deactivate from background requests (e.g. mid-update of WooCommerce).
+	if ( wp_doing_ajax() ) {
+		return;
+	}
+
+	// Deactivate only when WooCommerce is missing; if it is merely too old, just warn.
+	if ( ! class_exists( 'WooCommerce' ) && current_user_can( 'activate_plugins' ) ) {
 		deactivate_plugins( LSCN_BASENAME );
 		unset( $_GET['activate'] );
 	}

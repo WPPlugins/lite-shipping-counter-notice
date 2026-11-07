@@ -53,11 +53,15 @@ final class BlocksIntegration implements IntegrationInterface {
 	private static bool $store_api_extension_registered = false;
 
 	/**
-	 * Cached extension data for this request.
+	 * Free shipping threshold cache for this request, keyed by shipping destination.
 	 *
-	 * @var array<string,mixed>|null
+	 * The threshold only depends on the matched zone, so it is safe to reuse while
+	 * the destination is unchanged. It must NOT be a single value: Store API batch
+	 * requests can change the customer address between sub-responses.
+	 *
+	 * @var array<string,float|null>
 	 */
-	private static ?array $cart_extension_data_cache = null;
+	private static array $threshold_cache = array();
 
 	/**
 	 * Constructor.
@@ -134,10 +138,6 @@ final class BlocksIntegration implements IntegrationInterface {
 	 * @return array<string,mixed>
 	 */
 	public static function get_cart_extension_data(): array {
-		if ( null !== self::$cart_extension_data_cache ) {
-			return self::$cart_extension_data_cache;
-		}
-
 		$threshold = self::get_free_shipping_threshold_for_cart();
 		$remaining = null;
 
@@ -145,13 +145,11 @@ final class BlocksIntegration implements IntegrationInterface {
 			$remaining = self::get_remaining_amount_for_threshold( $threshold );
 		}
 
-		self::$cart_extension_data_cache = array(
+		return array(
 			'threshold'            => $threshold,
 			'remaining'            => $remaining,
 			'hasFreeShippingSetup' => null !== $threshold,
 		);
-
-		return self::$cart_extension_data_cache;
 	}
 
 	/**
@@ -201,7 +199,6 @@ final class BlocksIntegration implements IntegrationInterface {
 			'bgColor'              => $settings['bg_color'] ?? '',
 			'textColor'            => $settings['text_color'] ?? '',
 			'borderRadius'         => (int) ( $settings['border_radius'] ?? 8 ),
-			'storeApiCartUrl'      => esc_url_raw( get_rest_url( null, 'wc/store/v1/cart' ) ),
 			'threshold'            => $zone_data['threshold'] ?? null,
 			'remaining'            => $zone_data['remaining'] ?? null,
 			'hasFreeShippingSetup' => ! empty( $zone_data['hasFreeShippingSetup'] ),
@@ -214,6 +211,10 @@ final class BlocksIntegration implements IntegrationInterface {
 	 * @return string[]
 	 */
 	public function get_script_handles(): array {
+		if ( ! $this->is_active_for_context() ) {
+			return array();
+		}
+
 		if ( 'cart' === $this->context ) {
 			return array( 'lscn-cart-blocks' );
 		}
@@ -236,7 +237,25 @@ final class BlocksIntegration implements IntegrationInterface {
 	 * @return array<string,mixed>
 	 */
 	public function get_script_data(): array {
+		if ( ! $this->is_active_for_context() ) {
+			return array( 'enabled' => false );
+		}
+
 		return self::get_settings_data();
+	}
+
+	/**
+	 * Whether the notice is enabled and shown in this integration's context.
+	 *
+	 * Avoids loading the bundle (and computing shipping data) when the setting is off.
+	 *
+	 * @return bool
+	 */
+	private function is_active_for_context(): bool {
+		$settings = Settings::get_all();
+		$location = 'cart' === $this->context ? 'show_cart' : 'show_checkout';
+
+		return ! empty( $settings['enabled'] ) && ! empty( $settings[ $location ] );
 	}
 
 	/**
@@ -262,10 +281,6 @@ final class BlocksIntegration implements IntegrationInterface {
 			if ( $post && has_block( 'woocommerce/cart', $post ) ) {
 				$should_enqueue = true;
 			}
-		}
-
-		if ( function_exists( 'is_cart' ) && is_cart() ) {
-			$should_enqueue = true;
 		}
 
 		if ( $should_enqueue ) {
@@ -297,10 +312,6 @@ final class BlocksIntegration implements IntegrationInterface {
 			if ( $post && has_block( 'woocommerce/checkout', $post ) ) {
 				$should_enqueue = true;
 			}
-		}
-
-		if ( function_exists( 'is_checkout' ) && is_checkout() && ! is_wc_endpoint_url( 'order-received' ) ) {
-			$should_enqueue = true;
 		}
 
 		if ( $should_enqueue ) {
@@ -384,58 +395,25 @@ final class BlocksIntegration implements IntegrationInterface {
 	 * @return float|null Threshold or null if not available for this zone.
 	 */
 	private static function get_free_shipping_threshold_for_cart(): ?float {
-		static $threshold_cache_loaded = false;
-		static $threshold_cache        = null;
-
-		if ( $threshold_cache_loaded ) {
-			return $threshold_cache;
-		}
-
-		$threshold_cache_loaded = true;
-
 		if ( ! WC()->cart || ! WC()->shipping() ) {
-			$threshold_cache = null;
 			return null;
 		}
 
-		$packages = WC()->shipping()->get_packages();
+		$packages  = lscn_get_shipping_packages();
+		$cache_key = md5(
+			(string) wp_json_encode(
+				array_map(
+					static fn( $package ) => $package['destination'] ?? array(),
+					$packages
+				)
+			)
+		);
 
-		if ( empty( $packages ) && method_exists( WC()->cart, 'calculate_shipping' ) ) {
-			WC()->cart->calculate_shipping();
-			$packages = WC()->shipping()->get_packages();
+		if ( array_key_exists( $cache_key, self::$threshold_cache ) ) {
+			return self::$threshold_cache[ $cache_key ];
 		}
 
-		// Fallback for Store API / REST context: WC Blocks handles shipping
-		// via its own pipeline so get_packages() may still return empty.
-		// Build a minimal package from the customer address so zone matching works.
-		if ( empty( $packages ) && WC()->customer ) {
-			$customer = WC()->customer;
-			$country  = $customer->get_shipping_country();
-			$state    = $customer->get_shipping_state();
-			$postcode = $customer->get_shipping_postcode();
-
-			if ( '' === $country ) {
-				$country = $customer->get_billing_country();
-			}
-
-			if ( '' === $state ) {
-				$state = $customer->get_billing_state();
-			}
-
-			if ( '' === $postcode ) {
-				$postcode = $customer->get_billing_postcode();
-			}
-
-			$packages = array(
-				array(
-					'destination' => array(
-						'country'  => (string) $country,
-						'state'    => (string) $state,
-						'postcode' => (string) $postcode,
-					),
-				),
-			);
-		}
+		self::$threshold_cache[ $cache_key ] = null;
 
 		foreach ( $packages as $package ) {
 			$shipping_zone = \WC_Shipping_Zones::get_zone_matching_package( $package );
@@ -455,13 +433,11 @@ final class BlocksIntegration implements IntegrationInterface {
 				$min_amount = $method->get_option( 'min_amount' );
 
 				if ( is_numeric( $min_amount ) && $min_amount > 0 ) {
-					$threshold_cache = (float) $min_amount;
-					return $threshold_cache;
+					self::$threshold_cache[ $cache_key ] = (float) $min_amount;
+					return self::$threshold_cache[ $cache_key ];
 				}
 			}
 		}
-
-		$threshold_cache = null;
 
 		return null;
 	}

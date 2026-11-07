@@ -42,6 +42,16 @@ final class Settings {
 	private const OPTION_LANGUAGES = 'lscn_languages';
 
 	/**
+	 * Option that stores the language code that `lscn_settings` belongs to.
+	 *
+	 * Keeps settings attached to the language they were saved for even if the
+	 * site's default language changes later.
+	 *
+	 * @var string
+	 */
+	private const OPTION_BASE_LANG = 'lscn_default_lang';
+
+	/**
 	 * Cached settings per language per request.
 	 *
 	 * @var array<string,array<string,mixed>>
@@ -60,9 +70,27 @@ final class Settings {
 	 * @return string Option key.
 	 */
 	private static function option_key( string $lang_code ): string {
-		return lscn_get_default_language() === $lang_code
+		return self::base_language() === $lang_code
 			? self::OPTION_NAME
 			: self::OPTION_NAME . '_' . $lang_code;
+	}
+
+	/**
+	 * Language code that the base `lscn_settings` option belongs to.
+	 *
+	 * Falls back to the site's default language until the value is persisted
+	 * (first save or migration).
+	 *
+	 * @since 1.0.6
+	 *
+	 * @return string Language code.
+	 */
+	public static function base_language(): string {
+		$stored = get_option( self::OPTION_BASE_LANG, '' );
+
+		return is_string( $stored ) && '' !== $stored
+			? sanitize_key( $stored )
+			: lscn_get_default_language();
 	}
 
 	/**
@@ -97,7 +125,6 @@ final class Settings {
 	 */
 	public static function get_all(): array {
 		$current_lang = lscn_get_current_language();
-		$default_lang = lscn_get_default_language();
 
 		if ( isset( self::$cache[ $current_lang ] ) ) {
 			return self::$cache[ $current_lang ];
@@ -106,10 +133,11 @@ final class Settings {
 		$settings = self::get_for_language( $current_lang );
 
 		if ( null === $settings ) {
-			// If current language has no explicit config yet, reuse default-language
+			// If current language has no explicit config yet, reuse base-language
 			// settings so frontend/cart/checkout keep working out of the box.
-			if ( $current_lang !== $default_lang ) {
-				$settings = self::get_for_language( $default_lang );
+			$base_lang = self::base_language();
+			if ( $current_lang !== $base_lang ) {
+				$settings = self::get_for_language( $base_lang );
 			}
 
 			if ( null === $settings ) {
@@ -199,8 +227,13 @@ final class Settings {
 			$lang_code = lscn_get_default_language();
 		}
 
+		if ( '' === get_option( self::OPTION_BASE_LANG, '' ) ) {
+			add_option( self::OPTION_BASE_LANG, self::base_language() );
+		}
+
 		$sanitized = self::sanitize_single_language( $settings );
-		$result    = update_option( self::option_key( $lang_code ), $sanitized, false );
+		// Autoloaded: these settings are read on every frontend request.
+		$result = update_option( self::option_key( $lang_code ), $sanitized, true );
 
 		// Keep the languages index up-to-date.
 		$langs = get_option( self::OPTION_LANGUAGES, array() );
@@ -289,6 +322,62 @@ final class Settings {
 	 * @since 1.0.3
 	 */
 	public static function maybe_migrate_settings(): void {
+		self::migrate_v2();
+		self::migrate_v3();
+	}
+
+	/**
+	 * Migrate to v3 (1.0.6): persist the base language and autoload the settings.
+	 *
+	 * Runs once, guarded by `lscn_settings_migrated_v3`.
+	 *
+	 * @since 1.0.6
+	 */
+	private static function migrate_v3(): void {
+		if ( get_option( self::OPTION_NAME . '_migrated_v3' ) ) {
+			return;
+		}
+
+		if ( '' === get_option( self::OPTION_BASE_LANG, '' ) ) {
+			add_option( self::OPTION_BASE_LANG, lscn_get_default_language() );
+		}
+
+		$option_names = array( self::OPTION_NAME );
+		$langs        = get_option( self::OPTION_LANGUAGES, array() );
+
+		if ( is_array( $langs ) ) {
+			foreach ( $langs as $lang_code ) {
+				if ( is_string( $lang_code ) && '' !== $lang_code ) {
+					$option_names[] = self::OPTION_NAME . '_' . sanitize_key( $lang_code );
+				}
+			}
+		}
+
+		foreach ( array_unique( $option_names ) as $option_name ) {
+			$value = get_option( $option_name, null );
+
+			if ( ! is_array( $value ) ) {
+				continue;
+			}
+
+			if ( function_exists( 'wp_set_option_autoload' ) ) {
+				wp_set_option_autoload( $option_name, true );
+			} else {
+				// WP < 6.4: re-create the option with autoload enabled.
+				delete_option( $option_name );
+				add_option( $option_name, $value, '', 'yes' );
+			}
+		}
+
+		update_option( self::OPTION_NAME . '_migrated_v3', true );
+	}
+
+	/**
+	 * Migrate settings from nested to per-language format (v2).
+	 *
+	 * @since 1.0.3
+	 */
+	private static function migrate_v2(): void {
 		if ( get_option( self::OPTION_NAME . '_migrated_v2' ) ) {
 			return;
 		}

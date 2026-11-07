@@ -81,7 +81,12 @@ function lscn_get_current_language(): string {
 	// Try Polylang.
 	if ( function_exists( 'pll_current_language' ) ) {
 		$lang = pll_current_language();
-		return $lang ? sanitize_key( (string) $lang ) : 'en';
+		if ( $lang ) {
+			return sanitize_key( (string) $lang );
+		}
+
+		// Polylang has not resolved the language yet (early hooks): use the default one.
+		return lscn_get_default_language();
 	}
 
 	// Try TranslatePress.
@@ -178,6 +183,30 @@ function lscn_get_available_languages(): array {
  * @return string Default language code.
  */
 function lscn_get_default_language(): string {
+	static $memo = null;
+
+	if ( null !== $memo ) {
+		return $memo;
+	}
+
+	$language = lscn_resolve_default_language();
+
+	// Before `init` multilingual plugins may not be ready: don't freeze a fallback value.
+	if ( did_action( 'init' ) ) {
+		$memo = $language;
+	}
+
+	return $language;
+}
+
+/**
+ * Resolve the default language code (uncached).
+ *
+ * @since 1.0.6
+ *
+ * @return string Default language code.
+ */
+function lscn_resolve_default_language(): string {
 	// Try WPML filter.
 	$wpml_default = apply_filters( 'wpml_default_language', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- External WPML hook name.
 	if ( is_string( $wpml_default ) && '' !== $wpml_default && 'all' !== $wpml_default ) {
@@ -192,7 +221,9 @@ function lscn_get_default_language(): string {
 	// Try Polylang.
 	if ( function_exists( 'pll_default_language' ) ) {
 		$default = pll_default_language();
-		return $default ? sanitize_key( (string) $default ) : 'en';
+		if ( $default ) {
+			return sanitize_key( (string) $default );
+		}
 	}
 
 	// Try TranslatePress.
@@ -213,4 +244,55 @@ function lscn_get_default_language(): string {
 		$locale = 'en_US';
 	}
 	return sanitize_key( substr( (string) $locale, 0, 2 ) );
+}
+
+/**
+ * Get the shipping packages used to resolve the customer's shipping zone.
+ *
+ * Read-only: never triggers WC()->cart->calculate_shipping(), which would
+ * cache the result in the customer session outside WooCommerce's own pipeline.
+ * When WooCommerce has not calculated packages yet (Store API / early requests),
+ * builds a minimal package from the customer address so zone matching still works.
+ *
+ * @since 1.0.6
+ *
+ * @return array[] Shipping packages (possibly synthetic, destination only).
+ */
+function lscn_get_shipping_packages(): array {
+	if ( ! WC()->shipping() ) {
+		return array();
+	}
+
+	$packages = WC()->shipping()->get_packages();
+
+	if ( ! empty( $packages ) || ! WC()->customer ) {
+		return $packages;
+	}
+
+	$customer = WC()->customer;
+	$country  = $customer->get_shipping_country();
+	$state    = $customer->get_shipping_state();
+	$postcode = $customer->get_shipping_postcode();
+
+	if ( '' === $country ) {
+		$country = $customer->get_billing_country();
+	}
+
+	if ( '' === $state ) {
+		$state = $customer->get_billing_state();
+	}
+
+	if ( '' === $postcode ) {
+		$postcode = $customer->get_billing_postcode();
+	}
+
+	return array(
+		array(
+			'destination' => array(
+				'country'  => (string) $country,
+				'state'    => (string) $state,
+				'postcode' => (string) $postcode,
+			),
+		),
+	);
 }

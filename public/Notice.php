@@ -56,6 +56,10 @@ final class Notice {
 
 		$settings = Settings::get_all();
 
+		if ( empty( $settings['enabled'] ) ) {
+			return;
+		}
+
 		if ( ! empty( $settings['show_cart'] ) && is_cart() ) {
 			add_action( 'woocommerce_proceed_to_checkout', array( __CLASS__, 'render' ), 10 );
 		}
@@ -93,11 +97,17 @@ final class Notice {
 			return $fragments;
 		}
 
-		$updated_fragment = str_replace(
-			'<button type="submit" class="button alt"',
-			$notice_html . '<button type="submit" class="button alt"',
-			$fragments['.woocommerce-checkout-payment']
+		// Insert before the place-order button, whatever other attributes/classes it has.
+		$updated_fragment = preg_replace_callback(
+			'/<button\b[^>]*\bid=["\']place_order["\']/i',
+			static fn( array $matches ): string => $notice_html . $matches[0],
+			$fragments['.woocommerce-checkout-payment'],
+			1
 		);
+
+		if ( ! is_string( $updated_fragment ) ) {
+			return $fragments;
+		}
 
 		if ( $updated_fragment === $fragments['.woocommerce-checkout-payment'] ) {
 			return $fragments;
@@ -130,15 +140,15 @@ final class Notice {
 			return;
 		}
 
-		$amount_html = wp_kses_post( wc_price( $remaining ) );
+		$amount_html = wc_price( $remaining );
 
 		$text = (string) ( $settings['notice_text'] ?? '' );
 		if ( '' === $text ) {
 			$text = 'Add %%amount%% more to get free shipping.';
 		}
 
+		// Text is escaped first; only the wc_price() markup is injected afterwards.
 		$message = str_replace( '%%amount%%', '<b>' . $amount_html . '</b>', esc_html( $text ) );
-		$message = wp_kses( $message, array( 'b' => array() ) );
 
 		// --- DESIGN ZONE ---
 		// Este bloque define el estilo visual del notice clásico (shortcode).
@@ -160,6 +170,9 @@ final class Notice {
 				$styles[] = 'color:' . $tc;
 			}
 
+			// Icon on the left, text on the right (themes may make svg display:block).
+			$styles[] = 'display:flex';
+			$styles[] = 'align-items:center';
 			$styles[] = 'padding:10px 18px';
 			$styles[] = 'margin:0 0 20px 0';
 
@@ -173,7 +186,7 @@ final class Notice {
 			}
 		}
 
-		$arrow_svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" aria-hidden="true" style="width:1.5rem;height:1.5rem;margin-right:6px;vertical-align:middle;flex-shrink:0"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3"/></svg>';
+		$arrow_svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" aria-hidden="true" style="display:inline-block;width:1.5rem;height:1.5rem;margin-right:6px;vertical-align:middle;flex-shrink:0"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3"/></svg>';
 
 		$allowed_svg = array(
 			'svg'  => array(
@@ -194,11 +207,18 @@ final class Notice {
 		);
 
 		printf(
-			'<div class="lscn-notice" data-remaining="%s"%s>%s%s</div>',
+			'<div class="lscn-notice" data-remaining="%s"%s>%s<span class="lscn-notice__text">%s</span></div>',
 			esc_attr( number_format( $remaining, 2, '.', '' ) ),
 			$style_attr ? sprintf( ' style="%s"', esc_attr( $style_attr ) ) : '',
 			wp_kses( $arrow_svg, $allowed_svg ),
-			wp_kses( $message, array( 'b' => array() ) )
+			wp_kses(
+				$message,
+				array(
+					'b'    => array(),
+					'bdi'  => array(),
+					'span' => array( 'class' => true ),
+				)
+			)
 		);
 	}
 
@@ -245,12 +265,7 @@ final class Notice {
 			return null;
 		}
 
-		$packages = WC()->shipping()->get_packages();
-
-		if ( empty( $packages ) && method_exists( WC()->cart, 'calculate_shipping' ) ) {
-			WC()->cart->calculate_shipping();
-			$packages = WC()->shipping()->get_packages();
-		}
+		$packages = lscn_get_shipping_packages();
 
 		foreach ( $packages as $package ) {
 			$shipping_zone = \WC_Shipping_Zones::get_zone_matching_package( $package );

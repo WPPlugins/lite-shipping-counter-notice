@@ -81,15 +81,15 @@ final class Core {
 	}
 
 	/**
-	 * Initialize frontend notice if the notice is enabled.
+	 * Initialize frontend notice hooks.
+	 *
+	 * The `enabled` setting is checked later (on `wp` / at render time): at
+	 * `plugins_loaded` multilingual plugins have not resolved the language yet,
+	 * so reading per-language settings here could pick the wrong language.
 	 *
 	 * @since 1.0.3
 	 */
 	private function maybe_init_frontend(): void {
-		$settings = Settings::get_all();
-
-		if ( ! empty( $settings['enabled'] ) ) {
-			Notice::init_frontend();
-		}
+		Notice::init_frontend();
 	}
 }

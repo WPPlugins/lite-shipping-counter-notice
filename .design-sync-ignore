@@ -1,0 +1,6 @@
+# El plugin no usa tabs ni tablas de resultados
+js/admin/components/DataTable.js
+scss/admin/components/_data-table.scss
+scss/admin/components/_admin-tabs.scss
+# ColorField: el JS canónico (input type=color sin clases) no encaja con el SCSS canónico (__swatch/__native); se conserva el markup swatch + input nativo oculto
+js/admin/components/ColorField.js

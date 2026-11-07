@@ -30,7 +30,7 @@ final class RestController {
 	 * @return array<string,array<string,mixed>>
 	 */
 	private static function get_settings_args(): array {
-		return array(
+		$args = array(
 			'enabled'           => array(
 				'type'              => 'boolean',
 				'required'          => false,
@@ -39,6 +39,7 @@ final class RestController {
 			'notice_text'       => array(
 				'type'              => 'string',
 				'required'          => false,
+				'maxLength'         => 500,
 				'sanitize_callback' => 'sanitize_textarea_field',
 			),
 			'show_cart'         => array(
@@ -69,11 +70,13 @@ final class RestController {
 			'bg_color'          => array(
 				'type'              => 'string',
 				'required'          => false,
+				'pattern'           => '^#?([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
 			'text_color'        => array(
 				'type'              => 'string',
 				'required'          => false,
+				'pattern'           => '^#?([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
 			'rounded'           => array(
@@ -84,9 +87,19 @@ final class RestController {
 			'border_radius'     => array(
 				'type'              => 'integer',
 				'required'          => false,
+				'minimum'           => 0,
+				'maximum'           => 32,
 				'sanitize_callback' => 'absint',
 			),
 		);
+
+		// register_rest_route() does not validate against `type`/`pattern`/`minimum`
+		// unless a validate_callback is declared.
+		foreach ( $args as $key => $arg ) {
+			$args[ $key ]['validate_callback'] = 'rest_validate_request_arg';
+		}
+
+		return $args;
 	}
 
 	/**
@@ -185,14 +198,20 @@ final class RestController {
 	 * @return \WP_REST_Response Response object.
 	 */
 	public static function update_settings( \WP_REST_Request $request ): \WP_REST_Response {
-		$params       = $request->get_json_params();
 		$current_lang = lscn_get_current_language();
 
-		if ( ! is_array( $params ) ) {
-			$params = array();
+		// Only known keys; the args schema has already validated/sanitized them.
+		$params = array();
+		foreach ( array_keys( self::get_settings_args() ) as $key ) {
+			if ( $request->has_param( $key ) ) {
+				$params[ $key ] = $request->get_param( $key );
+			}
 		}
 
-		Settings::save_for_language( $current_lang, $params );
+		// Partial updates must not reset the settings that were not sent.
+		$current = Settings::get_for_language( $current_lang ) ?? Settings::defaults();
+
+		Settings::save_for_language( $current_lang, array_merge( $current, $params ) );
 
 		$saved_settings = Settings::get_for_language( $current_lang );
 		if ( null === $saved_settings ) {
