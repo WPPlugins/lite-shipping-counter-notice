@@ -52,7 +52,14 @@ final class Settings {
 	private const OPTION_BASE_LANG = 'lscn_default_lang';
 
 	/**
-	 * Cached settings per language per request.
+	 * Default notice text. Stored in English; translated when displayed.
+	 *
+	 * @var string
+	 */
+	public const DEFAULT_NOTICE_TEXT = 'Add %%amount%% more to get free shipping.';
+
+	/**
+	 * Cached (unfiltered) settings per language per request.
 	 *
 	 * @var array<string,array<string,mixed>>
 	 */
@@ -103,7 +110,7 @@ final class Settings {
 	public static function defaults(): array {
 		return array(
 			'enabled'           => false,
-			'notice_text'       => 'Add %%amount%% more to get free shipping.',
+			'notice_text'       => self::DEFAULT_NOTICE_TEXT,
 			'show_cart'         => true,
 			'show_mini_cart'    => false,
 			'show_checkout'     => true,
@@ -111,7 +118,6 @@ final class Settings {
 			'disable_styling'   => false,
 			'bg_color'          => '#1a1a2e',
 			'text_color'        => '#ffffff',
-			'rounded'           => true,
 			'border_radius'     => 8,
 		);
 	}
@@ -119,36 +125,78 @@ final class Settings {
 	/**
 	 * Get all settings merged with defaults for the current language (cached).
 	 *
+	 * The result goes through the `lscn_settings` filter, so it is meant for
+	 * rendering. Admin screens and REST must use `$apply_filters = false`, otherwise
+	 * filtered values would be shown in the editor and saved back.
+	 *
 	 * @since 1.0.3
 	 *
+	 * @param bool $apply_filters Whether to apply the `lscn_settings` filter.
 	 * @return array<string,mixed> All settings.
 	 */
-	public static function get_all(): array {
+	public static function get_all( bool $apply_filters = true ): array {
 		$current_lang = lscn_get_current_language();
 
-		if ( isset( self::$cache[ $current_lang ] ) ) {
-			return self::$cache[ $current_lang ];
-		}
-
-		$settings = self::get_for_language( $current_lang );
-
-		if ( null === $settings ) {
-			// If current language has no explicit config yet, reuse base-language
-			// settings so frontend/cart/checkout keep working out of the box.
-			$base_lang = self::base_language();
-			if ( $current_lang !== $base_lang ) {
-				$settings = self::get_for_language( $base_lang );
-			}
+		if ( ! isset( self::$cache[ $current_lang ] ) ) {
+			$settings = self::get_for_language( $current_lang );
 
 			if ( null === $settings ) {
-				$settings            = self::defaults();
-				$settings['enabled'] = false;
+				// If current language has no explicit config yet, reuse base-language
+				// settings so frontend/cart/checkout keep working out of the box.
+				$base_lang = self::base_language();
+				if ( $current_lang !== $base_lang ) {
+					$settings = self::get_for_language( $base_lang );
+				}
+
+				if ( null === $settings ) {
+					$settings            = self::defaults();
+					$settings['enabled'] = false;
+				}
 			}
+
+			self::$cache[ $current_lang ] = $settings;
 		}
 
-		self::$cache[ $current_lang ] = $settings;
+		$settings = self::$cache[ $current_lang ];
 
-		return $settings;
+		if ( ! $apply_filters ) {
+			return $settings;
+		}
+
+		/**
+		 * Filters the plugin settings used for rendering.
+		 *
+		 * @since 1.0.7
+		 *
+		 * @param array<string,mixed> $settings Settings of the current language.
+		 * @param string              $lang     Current language code.
+		 */
+		$filtered = apply_filters( 'lscn_settings', $settings, $current_lang );
+
+		return is_array( $filtered ) ? $filtered : $settings;
+	}
+
+	/**
+	 * Notice text ready to display: the stored one, or the translated default.
+	 *
+	 * The default text is stored in English and translated here, at display time
+	 * (never before `init`), so it follows the visitor's language.
+	 *
+	 * @since 1.0.7
+	 *
+	 * @param array<string,mixed> $settings Settings (as returned by `get_all()`).
+	 * @return string Notice text containing the `%%amount%%` placeholder.
+	 */
+	public static function get_notice_text( array $settings ): string {
+		$text = (string) ( $settings['notice_text'] ?? '' );
+
+		if ( '' !== $text && self::DEFAULT_NOTICE_TEXT !== $text ) {
+			return $text;
+		}
+
+		return did_action( 'init' )
+			? __( 'Add %%amount%% more to get free shipping.', 'lite-shipping-counter-notice' )
+			: self::DEFAULT_NOTICE_TEXT;
 	}
 
 	/**
@@ -182,7 +230,33 @@ final class Settings {
 			return null;
 		}
 
-		return array_merge( self::defaults(), $stored );
+		return array_merge( self::defaults(), self::drop_legacy_rounded( $stored ) );
+	}
+
+	/**
+	 * Remove the legacy `rounded` key (dropped in 1.0.7), keeping its visual effect.
+	 *
+	 * `rounded = false` used to mean "square corners", so it becomes `border_radius = 0`.
+	 *
+	 * @since 1.0.7
+	 *
+	 * @param array<string,mixed> $stored Stored settings.
+	 * @return array<string,mixed> Settings without `rounded`.
+	 */
+	private static function drop_legacy_rounded( array $stored ): array {
+		if ( ! array_key_exists( 'rounded', $stored ) ) {
+			return $stored;
+		}
+
+		$border_radius = (int) ( $stored['border_radius'] ?? self::defaults()['border_radius'] );
+
+		if ( false === $stored['rounded'] && $border_radius > 0 ) {
+			$stored['border_radius'] = 0;
+		}
+
+		unset( $stored['rounded'] );
+
+		return $stored;
 	}
 
 	/**
@@ -203,7 +277,7 @@ final class Settings {
 		foreach ( $langs as $lang_code ) {
 			$stored = get_option( self::option_key( $lang_code ), null );
 			if ( is_array( $stored ) ) {
-				$result[ $lang_code ] = $stored;
+				$result[ $lang_code ] = self::drop_legacy_rounded( $stored );
 			}
 		}
 
@@ -299,7 +373,6 @@ final class Settings {
 		$out['text_color']    = isset( $input['text_color'] )
 			? lscn_sanitize_hex_color( (string) $input['text_color'], $defaults['text_color'] )
 			: $defaults['text_color'];
-		$out['rounded']       = ! empty( $input['rounded'] );
 		$out['border_radius'] = isset( $input['border_radius'] )
 			? max( 0, min( 32, (int) $input['border_radius'] ) )
 			: $defaults['border_radius'];
@@ -324,6 +397,45 @@ final class Settings {
 	public static function maybe_migrate_settings(): void {
 		self::migrate_v2();
 		self::migrate_v3();
+		self::migrate_v4();
+	}
+
+	/**
+	 * Migrate to v4 (1.0.7): drop the unused `rounded` setting.
+	 *
+	 * `rounded = false` with `border_radius > 0` becomes `border_radius = 0`.
+	 * Runs once, guarded by `lscn_settings_migrated_v4`.
+	 *
+	 * @since 1.0.7
+	 */
+	private static function migrate_v4(): void {
+		if ( get_option( self::OPTION_NAME . '_migrated_v4' ) ) {
+			return;
+		}
+
+		$option_names = array( self::OPTION_NAME );
+		$langs        = get_option( self::OPTION_LANGUAGES, array() );
+
+		if ( is_array( $langs ) ) {
+			foreach ( $langs as $lang_code ) {
+				if ( is_string( $lang_code ) && '' !== $lang_code ) {
+					$option_names[] = self::OPTION_NAME . '_' . sanitize_key( $lang_code );
+				}
+			}
+		}
+
+		foreach ( array_unique( $option_names ) as $option_name ) {
+			$value = get_option( $option_name, null );
+
+			if ( is_array( $value ) && array_key_exists( 'rounded', $value ) ) {
+				// Autoload flag is preserved by update_option().
+				update_option( $option_name, self::drop_legacy_rounded( $value ) );
+			}
+		}
+
+		self::$cache = array();
+
+		update_option( self::OPTION_NAME . '_migrated_v4', true );
 	}
 
 	/**

@@ -79,11 +79,6 @@ final class RestController {
 				'pattern'           => '^#?([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
-			'rounded'           => array(
-				'type'              => 'boolean',
-				'required'          => false,
-				'sanitize_callback' => 'rest_sanitize_boolean',
-			),
 			'border_radius'     => array(
 				'type'              => 'integer',
 				'required'          => false,
@@ -178,7 +173,7 @@ final class RestController {
 	 */
 	public static function get_settings(): \WP_REST_Response {
 		$current_lang = lscn_get_current_language();
-		$settings     = Settings::get_all();
+		$settings     = Settings::get_all( false );
 
 		return new \WP_REST_Response(
 			array(

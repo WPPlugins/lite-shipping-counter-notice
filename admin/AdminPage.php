@@ -97,6 +97,8 @@ final class AdminPage {
 			true
 		);
 
+		wp_set_script_translations( 'lscn-admin', 'lite-shipping-counter-notice', LSCN_PATH . 'languages' );
+
 		wp_enqueue_style(
 			'lscn-admin',
 			LSCN_URL . 'assets/build/style-admin.css',
@@ -108,7 +110,7 @@ final class AdminPage {
 			'lscn-admin',
 			'window.LscnAdmin = ' . wp_json_encode(
 				array(
-					'settings'     => Settings::get_all(),
+					'settings'     => Settings::get_all( false ),
 					'defaults'     => Settings::defaults(),
 					'rest_nonce'   => wp_create_nonce( 'wp_rest' ),
 					'current_lang' => sanitize_key( lscn_get_current_language() ),

@@ -1,0 +1,197 @@
+# Copyright (C) 2026 Bubuku
+# This file is distributed under the GPLv2 or later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Lite Shipping Counter & Notice 1.0.6\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/lite-shipping-counter-notice\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-11-07T11:56:56+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: lite-shipping-counter-notice\n"
+
+#. Plugin Name of the plugin
+#: lite-shipping-counter-notice.php
+msgid "Lite Shipping Counter & Notice"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: lite-shipping-counter-notice.php
+msgid "https://wordpress.org/plugins/lite-shipping-counter-notice/"
+msgstr ""
+
+#. Description of the plugin
+#: lite-shipping-counter-notice.php
+msgid "Lightweight notice for WooCommerce that shows how much is left to unlock free shipping."
+msgstr ""
+
+#. Author of the plugin
+#: lite-shipping-counter-notice.php
+msgid "Bubuku"
+msgstr ""
+
+#. Author URI of the plugin
+#: lite-shipping-counter-notice.php
+msgid "https://www.bubuku.com/"
+msgstr ""
+
+#: admin/AdminPage.php:44
+#: admin/AdminPage.php:45
+msgid "Free Shipping Notice"
+msgstr ""
+
+#: includes/RestController.php:162
+msgid "You are not allowed to manage this plugin settings."
+msgstr ""
+
+#: includes/Settings.php:198
+#: assets/src/js/admin/components/PreviewCard.js:15
+#: assets/src/js/public/shared/free-shipping-notice.js:144
+msgid "Add %%amount%% more to get free shipping."
+msgstr ""
+
+#. translators: 1: plugin name, 2: WooCommerce, 3: minimum WooCommerce version.
+#: lite-shipping-counter-notice.php:115
+#, php-format
+msgid "%1$s requires %2$s version %3$s or higher to be installed and active."
+msgstr ""
+
+#: lite-shipping-counter-notice.php:117
+msgid "WooCommerce"
+msgstr ""
+
+#: lite-shipping-counter-notice.php:124
+msgid "Install WooCommerce"
+msgstr ""
+
+#: lite-shipping-counter-notice.php:126
+msgid "Return to Plugins"
+msgstr ""
+
+#: lite-shipping-counter-notice.php:152
+msgid "Plugin activation failed"
+msgstr ""
+
+#: lite-shipping-counter-notice.php:216
+msgid "Settings"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:24
+msgid "Background"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:29
+msgid "Text"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:52
+msgid "Settings saved successfully."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:60
+msgid "Error saving settings. Please try again."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:75
+msgid "Are you sure you want to reset all settings to defaults?"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:111
+msgid "Message"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:112
+msgid "Define the text shown before customers unlock free shipping."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:119
+msgid "Notice text"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:122
+msgid "Use %%amount%% to display the remaining amount with currency."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:144
+msgid "Style"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:145
+msgid "Use built-in styles or keep only the lscn-notice CSS class."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:153
+msgid "Disable built-in styling"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:157
+msgid "When enabled, only the CSS class \"lscn-notice\" is output for custom styling."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:175
+msgid "Border radius"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:210
+msgid "Save Settings"
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:211
+msgid "Saving..."
+msgstr ""
+
+#: assets/src/js/admin/components/Dashboard.js:212
+msgid "Reset to Defaults"
+msgstr ""
+
+#: assets/src/js/admin/components/DisplayCard.js:18
+msgid "Cart"
+msgstr ""
+
+#: assets/src/js/admin/components/DisplayCard.js:21
+msgid "Checkout"
+msgstr ""
+
+#: assets/src/js/admin/components/DisplayCard.js:66
+msgid "Display"
+msgstr ""
+
+#: assets/src/js/admin/components/DisplayCard.js:67
+msgid "Show the notice on selected locations"
+msgstr ""
+
+#: assets/src/js/admin/components/DisplayCard.js:79
+msgid "All locations"
+msgstr ""
+
+#: assets/src/js/admin/components/DisplayCard.js:93
+msgid "Select at least one location to enable the notice."
+msgstr ""
+
+#: assets/src/js/admin/components/HeaderMain.js:33
+msgid "Free Shipping <span>Notice</span>"
+msgstr ""
+
+#: assets/src/js/admin/components/HeaderMain.js:41
+msgid "Configure the progress notice for cart and checkout in one place."
+msgstr ""
+
+#: assets/src/js/admin/components/PreviewCard.js:47
+msgid "Live Preview"
+msgstr ""
+
+#: assets/src/js/admin/components/PreviewCard.js:48
+msgid "How the notice looks on your site."
+msgstr ""
+
+#: assets/src/js/admin/components/PreviewCard.js:60
+msgid "Notice preview"
+msgstr ""
+
+#: assets/src/js/admin/components/PreviewCard.js:81
+msgid "Built-in styling is disabled — only the CSS class lscn-notice is output."
+msgstr ""

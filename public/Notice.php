@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace Bubuku\LiteShippingCounterNotice\Frontend;
 
 use Bubuku\LiteShippingCounterNotice\Settings;
+use Bubuku\LiteShippingCounterNotice\ShippingData;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -23,13 +24,6 @@ defined( 'ABSPATH' ) || exit;
  * @since 1.0.3
  */
 final class Notice {
-
-	/**
-	 * Cached remaining amount per request.
-	 *
-	 * @var float|false|null Null = not calculated, false = no free shipping available.
-	 */
-	private static float|false|null $remaining_cache = null;
 
 	/**
 	 * Initialize frontend hooks.
@@ -134,7 +128,7 @@ final class Notice {
 			return;
 		}
 
-		$remaining = self::get_remaining_amount();
+		$remaining = ShippingData::get_state()['remaining'];
 
 		if ( null === $remaining || $remaining <= 0 ) {
 			return;
@@ -142,10 +136,15 @@ final class Notice {
 
 		$amount_html = wc_price( $remaining );
 
-		$text = (string) ( $settings['notice_text'] ?? '' );
-		if ( '' === $text ) {
-			$text = 'Add %%amount%% more to get free shipping.';
-		}
+		/**
+		 * Filters the notice text before `%%amount%%` is replaced.
+		 *
+		 * @since 1.0.7
+		 *
+		 * @param string              $text     Notice text (translated default if none was saved).
+		 * @param array<string,mixed> $settings Plugin settings.
+		 */
+		$text = (string) apply_filters( 'lscn_notice_text', Settings::get_notice_text( $settings ), $settings );
 
 		// Text is escaped first; only the wc_price() markup is injected afterwards.
 		$message = str_replace( '%%amount%%', '<b>' . $amount_html . '</b>', esc_html( $text ) );
@@ -206,8 +205,8 @@ final class Notice {
 			),
 		);
 
-		printf(
-			'<div class="lscn-notice" data-remaining="%s"%s>%s<span class="lscn-notice__text">%s</span></div>',
+		$html = sprintf(
+			'<div class="lscn-notice" role="status" data-remaining="%s"%s>%s<span class="lscn-notice__text">%s</span></div>',
 			esc_attr( number_format( $remaining, 2, '.', '' ) ),
 			$style_attr ? sprintf( ' style="%s"', esc_attr( $style_attr ) ) : '',
 			wp_kses( $arrow_svg, $allowed_svg ),
@@ -220,102 +219,20 @@ final class Notice {
 				)
 			)
 		);
-	}
 
-	/**
-	 * Calculate remaining amount to reach free shipping threshold.
-	 *
-	 * @since 1.0.3
-	 *
-	 * @return float|null Remaining amount, 0 if threshold met, null if cannot determine.
-	 */
-	private static function get_remaining_amount(): ?float {
-		if ( null !== self::$remaining_cache ) {
-			return false === self::$remaining_cache ? null : self::$remaining_cache;
-		}
+		/**
+		 * Filters the final HTML of the classic notice.
+		 *
+		 * The returned markup is printed as is: escape anything you add.
+		 *
+		 * @since 1.0.7
+		 *
+		 * @param string              $html      Notice HTML.
+		 * @param array<string,mixed> $settings  Plugin settings.
+		 * @param float               $remaining Amount left to unlock free shipping.
+		 */
+		$html = (string) apply_filters( 'lscn_notice_html', $html, $settings, $remaining );
 
-		if ( ! WC()->cart || ! WC()->customer ) {
-			self::$remaining_cache = false;
-			return null;
-		}
-
-		$threshold = self::get_free_shipping_threshold();
-
-		if ( null === $threshold ) {
-			self::$remaining_cache = false;
-			return null;
-		}
-
-		$cart_total            = self::get_cart_subtotal_for_threshold();
-		$remaining             = max( 0.0, $threshold - $cart_total );
-		self::$remaining_cache = $remaining;
-
-		return $remaining;
-	}
-
-	/**
-	 * Get free shipping threshold from the current shipping packages.
-	 *
-	 * @since 1.0.3
-	 *
-	 * @return float|null Threshold or null if not found.
-	 */
-	private static function get_free_shipping_threshold(): ?float {
-		if ( ! WC()->cart || ! WC()->shipping() ) {
-			return null;
-		}
-
-		$packages = lscn_get_shipping_packages();
-
-		foreach ( $packages as $package ) {
-			$shipping_zone = \WC_Shipping_Zones::get_zone_matching_package( $package );
-			$methods       = $shipping_zone->get_shipping_methods( true );
-
-			foreach ( $methods as $method ) {
-				if ( 'free_shipping' !== $method->id ) {
-					continue;
-				}
-
-				$requires = $method->get_option( 'requires' );
-
-				if ( ! in_array( $requires, array( 'min_amount', 'either', 'both' ), true ) ) {
-					continue;
-				}
-
-				$min_amount = $method->get_option( 'min_amount' );
-
-				if ( is_numeric( $min_amount ) && $min_amount > 0 ) {
-					return (float) $min_amount;
-				}
-			}
-		}
-
-		return null;
-	}
-
-	/**
-	 * Get cart subtotal adjusted for tax and discounts (matches WC free shipping logic).
-	 *
-	 * @since 1.0.3
-	 *
-	 * @return float Cart subtotal.
-	 */
-	private static function get_cart_subtotal_for_threshold(): float {
-		$cart    = WC()->cart;
-		$inc_tax = 'incl' === get_option( 'woocommerce_tax_display_cart' );
-
-		if ( $inc_tax ) {
-			$subtotal = $cart->get_subtotal() + $cart->get_subtotal_tax();
-		} else {
-			$subtotal = $cart->get_subtotal();
-		}
-
-		$subtotal -= $cart->get_discount_total();
-
-		if ( $inc_tax ) {
-			$subtotal -= $cart->get_discount_tax();
-		}
-
-		return max( 0.0, (float) $subtotal );
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts; filter output is the developer's responsibility.
 	}
 }

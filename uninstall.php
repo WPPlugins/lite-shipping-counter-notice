@@ -50,6 +50,7 @@ function lscn_uninstall_current_site(): void {
 	delete_option( 'lscn_settings_migrated' );    // flag v1.
 	delete_option( 'lscn_settings_migrated_v2' ); // flag v2.
 	delete_option( 'lscn_settings_migrated_v3' ); // flag v3.
+	delete_option( 'lscn_settings_migrated_v4' ); // flag v4.
 }
 
 if ( is_multisite() ) {

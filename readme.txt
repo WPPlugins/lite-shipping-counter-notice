@@ -5,7 +5,7 @@ Tags: woocommerce, free shipping, cart, checkout, notification bar
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -63,18 +63,26 @@ The notice only appears when:
 
 **Need help or have a suggestion?**
 Please use the [official WordPress.org Support Forum](https://wordpress.org/support/plugin/lite-shipping-counter-notice/) for any issues related to the plugin.
-
-**Official Website**
-For additional information or to get in touch with the development team, please visit our [official website](https://www.bubuku.com/).
+    
+**Want to know more?**
+Show your customers how much is left to get free shipping: the [plugin page](https://plugins.bubuku.com/plugins/lite-shipping-counter-notice/) explains how it works, what it records and what it deliberately leaves out. For anything else, or to get in touch with the development team, visit our [official website](https://www.bubuku.com/).
 
 **Like the plugin?**
-Please [leave a 5-star review](https://wordpress.org/support/plugin/lite-shipping-counter-notice/reviews/?filter=5) and help others discover Bubuku Media Library.
+Please [leave a 5-star review](https://wordpress.org/support/plugin/lite-shipping-counter-notice/reviews/?filter=5) and help others discover Lite Shipping Counter & Notice.
 
 == ABOUT BUBUKU_CODE ==
 
 We develop custom solutions for WordPress focused on performance, accessibility, and maintainable code. Our work includes plugins, themes, and integrations designed to improve the daily workflow of marketing and content teams.
 
 == Changelog ==
+
+= 1.0.7 =
+* Fix: the notice now respects free shipping coupons. With "A valid free shipping coupon OR a minimum order amount" it disappears once such a coupon is applied; with "...AND a minimum order amount" the counter only appears after the coupon is applied.
+* Fix: the remaining amount follows WooCommerce's own free shipping rules (rounding and the "apply minimum order rule before coupon discount" option).
+* Improvement: the default notice text is now translatable, and the settings screen and block scripts load their translations. A `.pot` file is included.
+* Improvement: the notice is announced by screen readers when it updates (`role="status"`).
+* Developer: new filters `lscn_free_shipping_threshold`, `lscn_remaining_amount`, `lscn_notice_text`, `lscn_notice_html` and `lscn_settings`.
+* Cleanup: removed the unused "rounded" setting (square corners are kept as a 0px border radius).
 
 = 1.0.6 =
 * Fix: the plugin no longer forces a WooCommerce shipping calculation to read the free shipping threshold. It now resolves the shipping zone from the customer address without touching WooCommerce shipping rates or session cache.

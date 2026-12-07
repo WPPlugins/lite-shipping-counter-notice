@@ -53,17 +53,6 @@ final class BlocksIntegration implements IntegrationInterface {
 	private static bool $store_api_extension_registered = false;
 
 	/**
-	 * Free shipping threshold cache for this request, keyed by shipping destination.
-	 *
-	 * The threshold only depends on the matched zone, so it is safe to reuse while
-	 * the destination is unchanged. It must NOT be a single value: Store API batch
-	 * requests can change the customer address between sub-responses.
-	 *
-	 * @var array<string,float|null>
-	 */
-	private static array $threshold_cache = array();
-
-	/**
 	 * Constructor.
 	 *
 	 * @param string $context Integration context (`cart` or `checkout`).
@@ -138,17 +127,13 @@ final class BlocksIntegration implements IntegrationInterface {
 	 * @return array<string,mixed>
 	 */
 	public static function get_cart_extension_data(): array {
-		$threshold = self::get_free_shipping_threshold_for_cart();
-		$remaining = null;
-
-		if ( null !== $threshold ) {
-			$remaining = self::get_remaining_amount_for_threshold( $threshold );
-		}
+		$state = ShippingData::get_state();
 
 		return array(
-			'threshold'            => $threshold,
-			'remaining'            => $remaining,
-			'hasFreeShippingSetup' => null !== $threshold,
+			'threshold'            => $state['threshold'],
+			'remaining'            => $state['remaining'],
+			'hasFreeShippingSetup' => null !== $state['threshold'],
+			'needsCoupon'          => $state['needs_coupon'],
 		);
 	}
 
@@ -174,6 +159,11 @@ final class BlocksIntegration implements IntegrationInterface {
 				'type'        => 'boolean',
 				'readonly'    => true,
 			),
+			'needsCoupon'          => array(
+				'description' => 'Whether a free shipping coupon is required (and not applied yet) besides the minimum amount',
+				'type'        => 'boolean',
+				'readonly'    => true,
+			),
 		);
 	}
 
@@ -194,7 +184,7 @@ final class BlocksIntegration implements IntegrationInterface {
 			'showMiniCart'         => ! empty( $settings['show_mini_cart'] ),
 			'showCheckout'         => ! empty( $settings['show_checkout'] ),
 			'showProductPage'      => ! empty( $settings['show_product_page'] ),
-			'noticeText'           => $settings['notice_text'] ?? '',
+			'noticeText'           => Settings::get_notice_text( $settings ),
 			'disableStyling'       => ! empty( $settings['disable_styling'] ),
 			'bgColor'              => $settings['bg_color'] ?? '',
 			'textColor'            => $settings['text_color'] ?? '',
@@ -202,6 +192,7 @@ final class BlocksIntegration implements IntegrationInterface {
 			'threshold'            => $zone_data['threshold'] ?? null,
 			'remaining'            => $zone_data['remaining'] ?? null,
 			'hasFreeShippingSetup' => ! empty( $zone_data['hasFreeShippingSetup'] ),
+			'needsCoupon'          => ! empty( $zone_data['needsCoupon'] ),
 		);
 	}
 
@@ -360,6 +351,8 @@ final class BlocksIntegration implements IntegrationInterface {
 			$asset['version'] ?? LSCN_VERSION,
 			true
 		);
+
+		wp_set_script_translations( 'lscn-blocks-frontend', 'lite-shipping-counter-notice', LSCN_PATH . 'languages' );
 	}
 
 	/**
@@ -387,100 +380,7 @@ final class BlocksIntegration implements IntegrationInterface {
 			$asset['version'] ?? LSCN_VERSION,
 			true
 		);
-	}
 
-	/**
-	 * Get free shipping threshold from the current cart's shipping packages.
-	 *
-	 * @return float|null Threshold or null if not available for this zone.
-	 */
-	private static function get_free_shipping_threshold_for_cart(): ?float {
-		if ( ! WC()->cart || ! WC()->shipping() ) {
-			return null;
-		}
-
-		$packages  = lscn_get_shipping_packages();
-		$cache_key = md5(
-			(string) wp_json_encode(
-				array_map(
-					static fn( $package ) => $package['destination'] ?? array(),
-					$packages
-				)
-			)
-		);
-
-		if ( array_key_exists( $cache_key, self::$threshold_cache ) ) {
-			return self::$threshold_cache[ $cache_key ];
-		}
-
-		self::$threshold_cache[ $cache_key ] = null;
-
-		foreach ( $packages as $package ) {
-			$shipping_zone = \WC_Shipping_Zones::get_zone_matching_package( $package );
-			$methods       = $shipping_zone->get_shipping_methods( true );
-
-			foreach ( $methods as $method ) {
-				if ( 'free_shipping' !== $method->id ) {
-					continue;
-				}
-
-				$requires = $method->get_option( 'requires' );
-
-				if ( ! in_array( $requires, array( 'min_amount', 'either', 'both' ), true ) ) {
-					continue;
-				}
-
-				$min_amount = $method->get_option( 'min_amount' );
-
-				if ( is_numeric( $min_amount ) && $min_amount > 0 ) {
-					self::$threshold_cache[ $cache_key ] = (float) $min_amount;
-					return self::$threshold_cache[ $cache_key ];
-				}
-			}
-		}
-
-		return null;
-	}
-
-	/**
-	 * Calculate remaining amount for a given threshold.
-	 *
-	 * @param float $threshold Free shipping threshold.
-	 * @return float Remaining amount (minimum 0).
-	 */
-	private static function get_remaining_amount_for_threshold( float $threshold ): float {
-		$cart_total = self::get_cart_subtotal_for_threshold();
-		$remaining  = $threshold - $cart_total;
-
-		return max( 0.0, $remaining );
-	}
-
-	/**
-	 * Get cart subtotal adjusted for tax and discounts (matches WC free shipping logic).
-	 *
-	 * @return float
-	 */
-	private static function get_cart_subtotal_for_threshold(): float {
-		$cart = WC()->cart;
-
-		if ( ! $cart ) {
-			return 0.0;
-		}
-
-		$inc_tax = 'incl' === get_option( 'woocommerce_tax_display_cart' );
-
-		if ( $inc_tax ) {
-			$subtotal = $cart->get_subtotal() + $cart->get_subtotal_tax();
-		} else {
-			$subtotal = $cart->get_subtotal();
-		}
-
-		$subtotal -= $cart->get_discount_total();
-
-		if ( $inc_tax ) {
-			$subtotal -= $cart->get_discount_tax();
-		}
-
-		return max( 0.0, (float) $subtotal );
+		wp_set_script_translations( 'lscn-cart-blocks', 'lite-shipping-counter-notice', LSCN_PATH . 'languages' );
 	}
 }

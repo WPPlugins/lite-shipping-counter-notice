@@ -1,1 +1,1 @@
-<?php return array('dependencies' => array('react-jsx-runtime', 'wc-blocks-components', 'wc-blocks-data-store', 'wc-price-format', 'wp-data', 'wp-element'), 'version' => '6af6805527fdb0f38019');
+<?php return array('dependencies' => array('react-jsx-runtime', 'wc-blocks-components', 'wc-blocks-data-store', 'wc-price-format', 'wp-data', 'wp-element', 'wp-i18n'), 'version' => '051cfa602e6e078cdf87');
